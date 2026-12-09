@@ -11,8 +11,7 @@ VENV_DIR = REPO_ROOT / ".venv_build"
 DIST_DIR = REPO_ROOT / "dist"
 BUILD_DIR = REPO_ROOT / "build"
 PATCHES_DIR = REPO_ROOT / "patches"
-
-UNITYPY_VERSION = "1.24.2"
+REQUIREMENTS = REPO_ROOT / "requirements.txt"
 
 
 def run(cmd: list[str], *, cwd: Path | None = None) -> None:
@@ -49,14 +48,9 @@ def zip_dir(src_dir: Path, zip_path: Path) -> None:
 
 
 def main(argv: list[str]) -> int:
-    keep_build = True
-    cleanup_after = False
-
     # Optional flag:
     #   --clean  => remove build/<name>/ and dist/<name>/ after zipping
-    if "--clean" in argv:
-        cleanup_after = True
-        keep_build = False
+    cleanup_after = "--clean" in argv
 
     if not MAIN_PY.exists():
         print(f"[build] ERROR: Missing {MAIN_PY}")
@@ -94,9 +88,9 @@ def main(argv: list[str]) -> int:
         print(f"[build] ERROR: venv python not found at {py}")
         return 1
 
-    # Install build deps (kept separate from runtime requirements.txt)
+    # Install pinned runtime deps plus PyInstaller
     run([str(py), "-m", "pip", "install", "--upgrade", "pip"])
-    run([str(py), "-m", "pip", "install", f"UnityPy=={UNITYPY_VERSION}", "pyinstaller"])
+    run([str(py), "-m", "pip", "install", "-r", str(REQUIREMENTS), "pyinstaller"])
 
     # Build (patches remain external: no --add-data)
     run([
@@ -135,8 +129,7 @@ def main(argv: list[str]) -> int:
     # Optional cleanup after zipping
     if cleanup_after:
         rm_tree(raw_dist_dir)
-        if not keep_build:
-            rm_tree(build_subdir)
+        rm_tree(build_subdir)
 
     print(f"[build] OK: {outdir}")
     print(f"[build] OK: {zip_path}")

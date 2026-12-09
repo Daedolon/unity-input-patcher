@@ -6,7 +6,7 @@ import json
 import math
 import sys
 from pathlib import Path
-from typing import Any, Optional, Tuple
+from typing import Any, Optional
 
 import UnityPy
 
@@ -18,11 +18,6 @@ FLOAT_EPS = 1e-6
 # Read JSON from disk.
 def load_json(p: Path) -> dict:
     return json.loads(p.read_text(encoding="utf-8"))
-
-
-# Resolve game root (arg or CWD).
-def game_root_from_arg(s: Optional[str]) -> Path:
-    return Path(s).resolve() if s else Path.cwd().resolve()
 
 
 # Resolve patch path (absolute, or relative to CWD; fallback to exe dir when frozen).
@@ -88,32 +83,6 @@ def find_obj(env: Any, type_name: str) -> Any:
     raise RuntimeError(f"{type_name} not found (wrong file / Unity version / not legacy InputManager?)")
 
 
-# Read a Unity object as a typetree dict (UnityPy-version tolerant).
-def read_tree(o: Any) -> dict:
-    if hasattr(o, "read_typetree"):
-        return o.read_typetree()
-    data = o.read()
-    if isinstance(data, dict):
-        return data
-    if hasattr(data, "to_dict"):
-        return data.to_dict()
-    if hasattr(data, "type_tree"):
-        return data.type_tree
-    raise RuntimeError("Cannot read typetree (UnityPy API mismatch)")
-
-
-# Write a typetree dict back into a Unity object (UnityPy-version tolerant).
-def write_tree(o: Any, d: dict) -> None:
-    if hasattr(o, "save_typetree"):
-        o.save_typetree(d)
-        return
-    data = o.read()
-    if hasattr(data, "save_typetree"):
-        data.save_typetree(d)
-        return
-    raise RuntimeError("Cannot write typetree (UnityPy API mismatch)")
-
-
 # Compare values with float tolerance; strict for everything else.
 def equal(a: Any, b: Any) -> bool:
     if isinstance(a, (int, float)) and not isinstance(a, bool) and isinstance(b, (int, float)) and not isinstance(b, bool):
@@ -122,7 +91,7 @@ def equal(a: Any, b: Any) -> bool:
 
 
 # Decide whether to apply or revert based on current value.
-def toggle_decision(current: Any, original: Any, patched: Any) -> Tuple[Optional[Any], str]:
+def toggle_decision(current: Any, original: Any, patched: Any) -> tuple[Optional[Any], str]:
     if equal(current, original):
         return patched, "applied"
     if equal(current, patched):
@@ -138,16 +107,15 @@ def toggle_legacy_axis_field(
     original: Any,
     patched: Any,
     axis_name: Optional[str],
-) -> Tuple[str, str, str]:
+) -> tuple[str, str, str]:
     if axis_index < 0 or axis_index >= len(axes):
         raise IndexError(f"Axis index out of range: {axis_index} (axes={len(axes)})")
 
     ax = axes[axis_index]
     name = ax.get("m_Name", "")
 
-    if axis_name:
-        if name != axis_name:
-            raise RuntimeError(f"Axis name mismatch at index {axis_index}: expected {axis_name!r}, found {name!r}")
+    if axis_name and name != axis_name:
+        raise RuntimeError(f"Axis name mismatch at index {axis_index}: expected {axis_name!r}, found {name!r}")
 
     if field not in ax:
         raise RuntimeError(f"Field {field!r} not present on axis[{axis_index}] (name={name!r})")
@@ -167,14 +135,7 @@ def toggle_legacy_axis_field(
 
 # Serialize the modified Unity file back to the original path (in-place).
 def save_in_place(env: Any, out_path: Path) -> None:
-    data = None
-    if hasattr(env, "file") and hasattr(env.file, "save"):
-        data = env.file.save()
-    if data is None and hasattr(env, "fs") and hasattr(env.fs, "save"):
-        data = env.fs.save()
-    if data is None:
-        raise RuntimeError("UnityPy could not serialize (no save() available)")
-    out_path.write_bytes(data)
+    out_path.write_bytes(env.file.save())
 
 
 # Run one toggle pass.
@@ -199,13 +160,13 @@ def run(game_root: Path, patch_path: Path) -> None:
 
     rel = patch.get("file")
     if not isinstance(rel, str) or not rel.strip():
-        raise RuntimeError("patch.json missing required string: 'file'")
+        raise RuntimeError("Patch file missing required string: 'file'")
 
     file_path = target_file(game_root, rel)
 
     toggles = patch.get("toggle")
     if not isinstance(toggles, list) or not toggles:
-        raise RuntimeError("patch.json missing required non-empty list: 'toggle'")
+        raise RuntimeError("Patch file missing required non-empty list: 'toggle'")
 
     print(f"[UnityInputPatcher] Loaded patch: {patch_name} ({patch_id})")
     print(f"[UnityInputPatcher] Root: {q(game_root)}")
@@ -217,7 +178,7 @@ def run(game_root: Path, patch_path: Path) -> None:
 
     env = UnityPy.load(str(file_path))
     im = find_obj(env, "InputManager")
-    d = read_tree(im)
+    d = im.read_typetree()
 
     axes = d.get("m_Axes")
     if not isinstance(axes, list):
@@ -234,10 +195,11 @@ def run(game_root: Path, patch_path: Path) -> None:
             raise RuntimeError(f"Unsupported toggle type: {t.get('type')!r}")
 
         # Read required toggle fields.
+        raw_axis = req(t, "axis")
         try:
-            axis_index = int(req(t, "axis"))
-        except Exception:
-            raise RuntimeError(f"Toggle entry has non-integer 'axis': {t.get('axis')!r}")
+            axis_index = int(raw_axis)
+        except (TypeError, ValueError):
+            raise RuntimeError(f"Toggle entry has non-integer 'axis': {raw_axis!r}")
         field = str(req(t, "field"))
         original = req(t, "original")
         patched = req(t, "patched")
@@ -261,8 +223,7 @@ def run(game_root: Path, patch_path: Path) -> None:
         checks.append(check)
         logs.append(line)
 
-    d["m_Axes"] = axes
-    write_tree(im, d)
+    im.save_typetree(d)
     save_in_place(env, file_path)
 
     for c in checks:
@@ -293,16 +254,16 @@ def main() -> int:
         cmd = f"python {Path(__file__).name}"
 
     try:
-        root = game_root_from_arg(args.game_root)
+        root = Path(args.game_root).resolve() if args.game_root else Path.cwd().resolve()
         patch_path = patch_path_from_arg(patch_arg)
 
         if not patch_path.exists():
-            # If user explicitly provided --patch, this is a real error.
+            # An explicit --patch that does not exist is an error.
             if args.patch:
                 return fail(f"Patch file not found ({q(patch_path)}).", code=2)
 
             # Otherwise, show how to run without treating it as a patch failure.
-            print("[UnityInputPatcher] No patch specified (and no patch.json override found in working directory).")
+            print("[UnityInputPatcher] No patch specified (and no patch.json found in the working directory).")
             print("[UnityInputPatcher] Usage:")
             print(f'  {cmd} "C:\\Path\\To\\Game" --patch "patches\\<game>\\<patch>.json"')
             return 2
