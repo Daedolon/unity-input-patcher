@@ -1,0 +1,16 @@
+{
+  "id": "seijundrop-invert-y",
+  "name": "Seijun Drop - Invert Y Axis",
+  "root_contains": ["清純ドロップ(seijunDROP)_Data"],
+  "file": "清純ドロップ(seijunDROP)_Data/globalgamemanagers",
+  "toggle": [
+    {
+      "type": "legacy_axis_field",
+      "axis": 7,
+      "axis_name": "Mouse Y",
+      "field": "invert",
+      "original": false,
+      "patched": true
+    }
+  ]
+}
