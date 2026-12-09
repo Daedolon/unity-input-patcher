@@ -1,46 +1,38 @@
 # Unity Input Patcher
-Python utility for modifying Unity’s legacy `InputManager` settings inside `globalgamemanagers`.
 
-Enables toggling options such as **Invert Y Axis** or adjusting key bindings when those settings are not configurable in-game.
+Python tool that changes the legacy Unity `InputManager` settings in `globalgamemanagers`.
+Use it to turn on options that the game does not show in its menu, for example **Invert Y Axis**.
 
-Prebuilt Windows binaries are available under [**Releases**](https://github.com/Daedolon/unity-input-patcher/releases).
+A prebuilt Windows version is available on the [Releases](https://github.com/Daedolon/unity-input-patcher/releases) page.
 
 ## Compatibility
-Supports Unity **Legacy Input System** only.
 
-Not compatible with the Unity **New Input System**.
+- Works with the Unity **Legacy Input Manager** only.
+- Does not work with the Unity **Input System** package (new Input System).
 
-## Usage example
+## Usage
 
-### Windows (Recommended)
+Close the game before you patch it.
 
-1. Close the game before patching.
+### Windows (recommended)
 
-2. Download the latest Win64 build from [**Releases**](https://github.com/Daedolon/unity-input-patcher/releases) and extract the zip.
-
-3. After extracting, ensure the `.exe` and `_internal` folder are together in the same directory.
-
-4. Run:
-
-_Example: Patch E.E.R.I.E with the included **Invert Y Axis** patch_
+1. Download the latest Win64 zip from [Releases](https://github.com/Daedolon/unity-input-patcher/releases) and extract it.
+2. Keep the `.exe` file and the `_internal` folder in the same folder.
+3. Run the tool. Example: apply the included "Invert Y axis" patch to E.E.R.I.E:
 
 ```
 unity-input-patcher.exe "C:\Program Files (x86)\Steam\steamapps\common\EERIE" --patch "patches\eerie\invert-y.json"
 ```
 
-If a `patch.json` exists in the game directory (quick override mode), the tool can be run directly from that directory:
+If the game folder contains a `patch.json`, run the tool from that folder without arguments:
 
 ```
 unity-input-patcher.exe
 ```
 
-Run again to revert the patch.
-
-Steam **"Verify integrity of game files"** restores the original files if needed.
-
 ### Python
 
-**Installation**
+Installation:
 
 ```
 git clone https://github.com/Daedolon/unity-input-patcher.git
@@ -50,28 +42,32 @@ py -m venv .venv
 pip install -r requirements.txt
 ```
 
-**Run from source**
+Run:
 
 ```
 python unity_input_patcher.py "C:\Program Files (x86)\Steam\steamapps\common\EERIE" --patch "patches\eerie\invert-y.json"
 ```
 
-If a `patch.json` exists in the working directory:
+If the working folder contains a `patch.json`, run without arguments:
 
 ```
 python unity_input_patcher.py
 ```
 
-## Custom patch creation
+### Undo a patch
 
-Inspect a game's `*_Data\globalgamemanagers` file using [SeriousCache/UABE](https://github.com/SeriousCache/UABE) (or the newer [nesrak1/UABEA](https://github.com/nesrak1/UABEA)):
+Run the same command again. The tool changes the value back.
 
-1. Open `globalgamemanagers`
-2. Locate the `InputManager` asset
-3. View Data
-4. Identify the target axis and field
-   _(e.g. `[3] -> InputAxis data -> "Mouse Y" -> bool invert`)_
-6. Create a JSON patch matching this schema:
+To restore the original files, use the game store's file verification (for example, Steam "Verify integrity of game files").
+
+## Create a patch
+
+1. Open `<Game>_Data\globalgamemanagers` in [UABE](https://github.com/SeriousCache/UABE) or [UABEA](https://github.com/nesrak1/UABEA).
+2. Find the `InputManager` asset and select View Data.
+3. Find the axis and field to change.
+   Example: `[3] -> InputAxis data -> "Mouse Y" -> bool invert`.
+4. Create a JSON file with this format:
+
 ```
 {
   "id": "game-invert-y",
@@ -90,3 +86,13 @@ Inspect a game's `*_Data\globalgamemanagers` file using [SeriousCache/UABE](http
   ]
 }
 ```
+
+| Key | Meaning |
+|-----|---------|
+| `id`, `name` | Names shown in the tool output. |
+| `root_contains` | Files or folders that must exist in the game folder. The tool also checks the parent folder. |
+| `file` | Path of the file to change, relative to the game folder. |
+| `axis` | Index of the axis in the `InputManager` list. |
+| `axis_name` | Optional. The tool stops if the axis at that index has a different name. |
+| `field` | Name of the axis field to change. |
+| `original`, `patched` | Value before and after the patch. |
